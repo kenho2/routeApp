@@ -122,6 +122,61 @@ test("manual decisions report invalid or unwritable storage", () => {
   assert.throws(() => overrides.saveOverride("94019", 581, "AVE ALHAM", "R001"), /storage full/);
 });
 
+function createDecisionStore(initial = {}) {
+  const values = new Map([["overrides", JSON.stringify(initial)]]);
+  const storage = {
+    getItem: (key) => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value)
+  };
+  const api = vm.runInNewContext(
+    `const OVERRIDES_KEY = "overrides"; ${lookupCode} ${overrideCode}
+     ({ getOverride, saveOverride, exportDecisions, importDecisions })`,
+    { localStorage: storage }
+  );
+  return { api, values };
+}
+
+test("decision files round-trip and merge with imported conflicts winning", () => {
+  const source = createDecisionStore({ "94019:OLD STREET": "legacy" });
+  source.api.saveOverride("94019", 581, "AVE ALHAM", "R001");
+  source.api.saveOverride("94061", 1000, "ADAMS", "27");
+  const payload = JSON.parse(JSON.stringify(source.api.exportDecisions()));
+  assert.deepEqual(payload, {
+    type: "route-lookup-decisions",
+    version: 1,
+    decisions: [
+      { zip: "94019", houseNumber: 581, street: "AVE ALHAM", route: "R001" },
+      { zip: "94061", houseNumber: 1000, street: "ADAMS", route: "27" }
+    ]
+  });
+  const target = createDecisionStore({ "94019:OLD STREET": "legacy" });
+  target.api.saveOverride("94019", 581, "AVE ALHAM", "R777");
+  target.api.saveOverride("94019", 600, "AVE ALHAM", "R002");
+  assert.equal(target.api.importDecisions(payload), 2);
+  assert.equal(target.api.getOverride("94019", 581, "AVE ALHAM"), "R001");
+  assert.equal(target.api.getOverride("94019", 600, "AVE ALHAM"), "R002");
+  assert.equal(target.api.getOverride("94061", 1000, "ADAMS"), "27");
+  assert.equal(JSON.parse(target.values.get("overrides"))["94019:OLD STREET"], "legacy");
+});
+
+test("invalid or duplicate decision imports do not modify saved decisions", () => {
+  const target = createDecisionStore();
+  target.api.saveOverride("94019", 581, "AVE ALHAM", "R001");
+  const before = target.values.get("overrides");
+  const valid = { zip: "94019", houseNumber: 582, street: "AVE ALHAM", route: "R777" };
+  const cases = [
+    { type: "route-lookup-decisions", version: 2, decisions: [] },
+    { type: "route-lookup-decisions", version: 1, decisions: [valid, { ...valid, zip: "invalid" }] },
+    { type: "route-lookup-decisions", version: 1, decisions: [valid, { ...valid, street: "AVENUE ALHAM" }] },
+    { type: "route-lookup-decisions", version: 1, decisions: [{ ...valid, houseNumber: -1 }] },
+    { type: "route-lookup-decisions", version: 1, decisions: [{ ...valid, route: "" }] }
+  ];
+  for (const payload of cases) {
+    assert.throws(() => target.api.importDecisions(payload));
+    assert.equal(target.values.get("overrides"), before);
+  }
+});
+
 function createLoader({ saved = null, fetch } = {}) {
   return vm.runInNewContext(
     `const DEFAULT_ZIPS = ["94019", "94061"];

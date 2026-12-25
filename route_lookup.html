@@ -167,11 +167,14 @@
       </label>
       <button class="primary" id="scanBtn">Scan Envelope</button>
       <button class="ghost" id="mergeBtn">Merge ZIPs</button>
-      <button class="ghost" id="importBtn">Import JSON</button>
-      <button class="ghost" id="exportBtn">Export JSON</button>
+      <button class="ghost" id="importBtn">Import Routes</button>
+      <button class="ghost" id="exportBtn">Export Routes</button>
+      <button class="ghost" id="importDecisionsBtn">Import Decisions</button>
+      <button class="ghost" id="exportDecisionsBtn">Export Decisions</button>
       <input type="file" id="cameraInput" class="hidden-input" accept="image/*" capture="environment" />
       <input type="file" id="mergeInput" class="hidden-input" accept="application/json,.json" multiple />
       <input type="file" id="fileInput" class="hidden-input" accept="application/json,.json" />
+      <input type="file" id="decisionFileInput" class="hidden-input" accept="application/json,.json" />
     </div>
 
     <div class="toolbar" id="sessionBar">
@@ -333,6 +336,51 @@
       delete map[addressOverrideKey(zip, houseNum, street)];
       localStorage.setItem(OVERRIDES_KEY, JSON.stringify(map));
     }
+    function validateDecision(decision) {
+      if (!decision || typeof decision !== "object" || Array.isArray(decision) ||
+          typeof decision.zip !== "string" || !/^\d{5}$/.test(decision.zip) ||
+          !Number.isSafeInteger(decision.houseNumber) || decision.houseNumber < 0 ||
+          typeof decision.street !== "string" || !normalizeStreet(decision.street) ||
+          typeof decision.route !== "string" || !decision.route.trim() || decision.route.trim().length > 64) {
+        throw new Error("Invalid decision: expected a ZIP, house number, street, and route");
+      }
+      return {
+        zip: decision.zip,
+        houseNumber: decision.houseNumber,
+        street: normalizeStreet(decision.street),
+        route: decision.route.trim()
+      };
+    }
+    function exportDecisions() {
+      const decisions = [];
+      for (const [key, route] of Object.entries(loadOverrides())) {
+        if (!key.startsWith("address:")) continue;
+        const parts = JSON.parse(key.slice("address:".length));
+        if (!Array.isArray(parts) || parts.length !== 3) throw new Error("Invalid saved decision address");
+        const decision = validateDecision({ zip: parts[0], houseNumber: parts[1], street: parts[2], route });
+        if (key !== addressOverrideKey(decision.zip, decision.houseNumber, decision.street)) {
+          throw new Error("Invalid saved decision address");
+        }
+        decisions.push(decision);
+      }
+      return { type: "route-lookup-decisions", version: 1, decisions };
+    }
+    function importDecisions(payload) {
+      if (!payload || payload.type !== "route-lookup-decisions" || payload.version !== 1 || !Array.isArray(payload.decisions)) {
+        throw new Error("Not a supported decisions file");
+      }
+      const imported = new Map();
+      for (const item of payload.decisions) {
+        const decision = validateDecision(item);
+        const key = addressOverrideKey(decision.zip, decision.houseNumber, decision.street);
+        if (imported.has(key)) throw new Error("The file contains duplicate addresses");
+        imported.set(key, decision.route);
+      }
+      const existing = loadOverrides();
+      for (const [key, route] of imported) existing[key] = route;
+      localStorage.setItem(OVERRIDES_KEY, JSON.stringify(existing));
+      return imported.size;
+    }
     function ocrVariants(s) {
       const base = normalizeStreet(s);
       const swapped = base.replace(/RN/g, "M").replace(/0/g, "O").replace(/1/g, "I").replace(/5/g, "S").replace(/8/g, "B");
@@ -417,8 +465,13 @@
       const a = document.createElement("a");
       a.href = url;
       a.download = filename;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      document.body.appendChild(a);
+      try {
+        a.click();
+      } finally {
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
     }
 
     let data = { metadata: { ...DEFAULT_METADATA }, zips: {} };
@@ -539,7 +592,7 @@
         return;
       }
       const { zip: targetZip, houseNum, streetQuery } = parseQuery(q, activeZip);
-      const canSave = /^\d{5}$/.test(targetZip) && houseNum !== null && !!streetQuery;
+      const canSave = /^\d{5}$/.test(targetZip) && Number.isSafeInteger(houseNum) && houseNum >= 0 && !!streetQuery;
       let savedRoute = null;
       if (canSave) {
         try { savedRoute = getOverride(targetZip, houseNum, streetQuery); }
@@ -768,6 +821,30 @@
       }
     });
     document.getElementById("exportBtn").addEventListener("click", () => downloadJson("routes_multi.json", { metadata: data.metadata, zips: data.zips }));
+    document.getElementById("exportDecisionsBtn").addEventListener("click", () => {
+      try {
+        const payload = exportDecisions();
+        downloadJson("route_decisions.json", payload);
+        statusText.textContent = `Prepared ${payload.decisions.length} decision(s) for download`;
+      } catch (err) {
+        alert(`Unable to export decisions: ${err.message || err}`);
+      }
+    });
+    const decisionFileInput = document.getElementById("decisionFileInput");
+    document.getElementById("importDecisionsBtn").addEventListener("click", () => decisionFileInput.click());
+    decisionFileInput.addEventListener("change", async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        const count = importDecisions(JSON.parse(await file.text()));
+        render();
+        statusText.textContent = `Imported ${count} decision(s); matching addresses were replaced`;
+      } catch (err) {
+        alert(`Unable to import decisions: ${err.message || err}`);
+      } finally {
+        decisionFileInput.value = "";
+      }
+    });
     const fileInput = document.getElementById("fileInput");
     document.getElementById("importBtn").addEventListener("click", () => fileInput.click());
     fileInput.addEventListener("change", async (e) => {
