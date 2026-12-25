@@ -1,0 +1,429 @@
+{
+  "city": "Half Moon Bay",
+  "zip": "94019",
+  "as_of_date": "2023-01-12",
+  "source": "IMG_8155.jpeg",
+  "streets": {
+    "1ST AVE": [
+      {
+        "range": "02",
+        "route": "R001"
+      },
+      {
+        "range": "04",
+        "route": "R002"
+      }
+    ],
+    "2ND AVE": [
+      {
+        "range": "04",
+        "route": "R002",
+        "notes": "suffix 09-10"
+      }
+    ],
+    "3RD AVE": [
+      {
+        "range": "04",
+        "route": "R002"
+      }
+    ],
+    "4TH AVE": [
+      {
+        "range": "03",
+        "route": "R001"
+      }
+    ],
+    "5TH AVE": [
+      {
+        "range": "03-04",
+        "route": "R001"
+      }
+    ],
+    "6TH AVE": [
+      {
+        "range": "03-04",
+        "route": "R002"
+      }
+    ],
+    "AIRPORT": [
+      {
+        "range": "167-299",
+        "route": "R001"
+      }
+    ],
+    "ALAMEDA": [
+      {
+        "range": "00-01",
+        "route": "R002",
+        "notes": "201-450"
+      }
+    ],
+    "ALSACE LOR": [
+      {
+        "range": "451-2999",
+        "route": "R002",
+        "notes": "12 BLOOM"
+      }
+    ],
+    "ALCATRAZ": [
+      {
+        "range": "00",
+        "route": "R002"
+      }
+    ],
+    "ALTO": [
+      {
+        "range": "05",
+        "route": "R002"
+      }
+    ],
+    "AMESPORT": [
+      {
+        "range": "00-03",
+        "route": "R001"
+      }
+    ],
+    "ANCHOR": [
+      {
+        "range": "00",
+        "route": "R001"
+      }
+    ],
+    "ANTOINET": [
+      {
+        "range": "04",
+        "route": "R001"
+      }
+    ],
+    "APPLE ORC": [
+      {
+        "range": "00",
+        "route": "R002"
+      }
+    ],
+    "ARNOLD": [
+      {
+        "range": "07-10",
+        "route": "R001"
+      }
+    ],
+    "S. ARNOLD": [
+      {
+        "range": "09-10",
+        "route": "R001"
+      }
+    ],
+    "ARROYO L": [
+      {
+        "range": "07",
+        "route": "R001"
+      }
+    ],
+    "ASHDOWN": [
+      {
+        "range": "00",
+        "route": "R001"
+      }
+    ],
+    "AVE ALHAM": [
+      {
+        "range": "451-580",
+        "route": "R001"
+      },
+      {
+        "range": "582",
+        "route": "R777"
+      },
+      {
+        "range": "09",
+        "route": "R001"
+      }
+    ],
+    "AVE BALBOA": [
+      {
+        "range": "02-09",
+        "route": "R001"
+      }
+    ],
+    "AVE CABRILL": [
+      {
+        "range": "02-06",
+        "route": "R001"
+      }
+    ],
+    "AVE DEL ORO": [
+      {
+        "range": "02-05",
+        "route": "R001"
+      }
+    ],
+    "AVE GRANAD": [
+      {
+        "range": "01-03",
+        "route": "R001"
+      }
+    ],
+    "AVE PORTOLA": [
+      {
+        "range": "01-06",
+        "route": "R001"
+      }
+    ],
+    "AVIGNON": [
+      {
+        "range": "20",
+        "route": "R001"
+      }
+    ],
+    "BALBOA": [
+      {
+        "range": "04",
+        "route": "R002"
+      }
+    ],
+    "BANCROFT": [
+      {
+        "range": "04",
+        "route": "R002"
+      }
+    ],
+    "BARK": [
+      {
+        "range": "01",
+        "route": "R001"
+      }
+    ],
+    "BAYHILL CT": [
+      {
+        "range": "01",
+        "route": "R001"
+      }
+    ],
+    "BAYHILL PL": [
+      {
+        "range": "03-04",
+        "route": "R001"
+      }
+    ],
+    "BAYHILL RD": [
+      {
+        "range": "03-04",
+        "route": "R001"
+      }
+    ],
+    "BEACH": [
+      {
+        "range": "04",
+        "route": "R001"
+      }
+    ],
+    "BELLEVILLE": [
+      {
+        "range": "03-04",
+        "route": "R001"
+      }
+    ],
+    "BIRKDALE": [
+      {
+        "range": "00-01",
+        "route": "R001"
+      }
+    ],
+    "BLOOM": [
+      {
+        "range": "02-13",
+        "route": "R001"
+      }
+    ],
+    "BORDEAUX": [
+      {
+        "range": "00",
+        "route": "R001"
+      }
+    ],
+    "BRIDGEPORT": [
+      {
+        "range": "01-02",
+        "route": "R001"
+      }
+    ],
+    "BRIG": [
+      {
+        "range": "01",
+        "route": "R001"
+      }
+    ],
+    "BROADWAY": [
+      {
+        "range": "01-04",
+        "route": "R001"
+      }
+    ],
+    "CABRILLO (N)": [
+      {
+        "range": "00-04 (B)",
+        "route": null,
+        "needs_verification": true
+      }
+    ],
+    "CABRILLO (S)": [
+      {
+        "range": "24-224 (B)",
+        "route": "R002"
+      }
+    ],
+    "CASA DEL MA": [
+      {
+        "range": "04",
+        "route": "R001"
+      }
+    ],
+    "DWIGHT": [
+      {
+        "range": "02-04",
+        "route": "R001"
+      }
+    ],
+    "GUERRERO": [
+      {
+        "range": "00-03",
+        "route": "R001"
+      }
+    ],
+    "LEWIS FOSTER": [
+      {
+        "range": "00-05",
+        "route": "R001"
+      }
+    ],
+    "MIRAMONTES": [
+      {
+        "range": "01-04",
+        "route": "R001"
+      }
+    ],
+    "PINE": [
+      {
+        "range": "04",
+        "route": "R001"
+      }
+    ],
+    "ST ANDREWS RD": [
+      {
+        "range": "21",
+        "route": "R001"
+      }
+    ],
+    "SHELTER CO": [
+      {
+        "range": "01-03",
+        "route": "R001",
+        "needs_verification": true
+      }
+    ],
+    "TUNITAS LN": [
+      {
+        "range": "03",
+        "route": "R002",
+        "needs_verification": true
+      }
+    ],
+    "VALDEZ": [
+      {
+        "range": "02-04",
+        "route": "R001",
+        "needs_verification": true
+      }
+    ],
+    "VALENCIA": [
+      {
+        "range": "02-08",
+        "route": "R001"
+      },
+      {
+        "range": "00-02",
+        "route": "R001"
+      }
+    ],
+    "VALLEJO": [
+      {
+        "range": "03-05",
+        "route": "R001"
+      }
+    ],
+    "VASQUES": [
+      {
+        "range": "07",
+        "route": "R001",
+        "needs_verification": true
+      }
+    ],
+    "VASSAR": [
+      {
+        "range": "01-02",
+        "route": "R001",
+        "needs_verification": true
+      }
+    ],
+    "VENICE": [
+      {
+        "range": "04",
+        "route": "R001",
+        "needs_verification": true
+      }
+    ],
+    "VENTURA": [
+      {
+        "range": "00 (B)",
+        "route": "R001",
+        "needs_verification": true
+      }
+    ],
+    "VERDE": [
+      {
+        "range": "00-12",
+        "route": "R002"
+      }
+    ],
+    "WASHINGTON": [
+      {
+        "range": "02-05",
+        "route": "R001",
+        "needs_verification": true
+      }
+    ],
+    "WAVE": [
+      {
+        "range": "04",
+        "route": "R002"
+      }
+    ],
+    "WAVECREST": [
+      {
+        "range": "02-04",
+        "route": "R001",
+        "needs_verification": true
+      }
+    ],
+    "WILLOW": [
+      {
+        "range": "04-05",
+        "route": "R001",
+        "needs_verification": true
+      }
+    ],
+    "WINGED FOO": [
+      {
+        "range": "04-23",
+        "route": "R001",
+        "needs_verification": true
+      }
+    ],
+    "YALE": [
+      {
+        "range": "01-02",
+        "route": "R001"
+      }
+    ]
+  }
+}

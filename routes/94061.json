@@ -1,0 +1,160 @@
+{
+  "city": "Redwood City",
+  "zip": "94061",
+  "as_of_date": "2026-06-09",
+  "source": "IMG_8366.jpeg",
+  "coverage_note": "Partial transcription from IMG_8366.jpeg; verify against master sheet.",
+  "streets": {
+    "ABRYAN": [
+      {
+        "range": "00",
+        "route": "38",
+        "needs_verification": true
+      },
+      {
+        "range": "2000-2099",
+        "route": "38",
+        "needs_verification": true
+      }
+    ],
+    "ADAMS": [
+      {
+        "range": "06-09",
+        "route": "1",
+        "needs_verification": true
+      },
+      {
+        "range": "10-11",
+        "route": "27",
+        "needs_verification": true
+      }
+    ],
+    "ADDISON": [
+      {
+        "range": "1300-1399",
+        "route": "3",
+        "needs_verification": true
+      }
+    ],
+    "ALAMEDA DE LA": [
+      {
+        "range": "06-09",
+        "route": "14",
+        "needs_verification": true
+      },
+      {
+        "range": "10-12",
+        "route": "13",
+        "needs_verification": true
+      },
+      {
+        "range": "13-20",
+        "route": "5",
+        "needs_verification": true
+      },
+      {
+        "range": "21-24",
+        "route": "11",
+        "needs_verification": true
+      }
+    ],
+    "ALEXANDER": [
+      {
+        "range": "01-03",
+        "route": "26",
+        "needs_verification": true
+      }
+    ],
+    "ALVERNO": [
+      {
+        "range": "00",
+        "route": "24",
+        "needs_verification": true
+      }
+    ],
+    "ANAMOR": [
+      {
+        "range": "16-18",
+        "route": "20",
+        "needs_verification": true
+      }
+    ],
+    "ARDEN": [
+      {
+        "range": "00",
+        "route": "29",
+        "needs_verification": true
+      }
+    ],
+    "ARIANA": [
+      {
+        "range": "00",
+        "route": "9",
+        "needs_verification": true
+      }
+    ],
+    "ARIZONA": [
+      {
+        "range": "19",
+        "route": "20",
+        "needs_verification": true
+      }
+    ],
+    "ASH": [
+      {
+        "range": "04",
+        "route": "4",
+        "needs_verification": true
+      }
+    ],
+    "ATHERTON": [
+      {
+        "range": "00",
+        "route": "9",
+        "needs_verification": true
+      }
+    ],
+    "ATHERTON WOOD AVE": [
+      {
+        "range": "00-02",
+        "route": "12",
+        "needs_verification": true
+      }
+    ],
+    "ATHERTON WOOD PL": [
+      {
+        "range": "00",
+        "route": "12",
+        "needs_verification": true
+      }
+    ],
+    "AUTUMN": [
+      {
+        "range": "38",
+        "route": "19",
+        "needs_verification": true
+      }
+    ],
+    "CHATHAM": [
+      {
+        "range": "00",
+        "route": "24",
+        "needs_verification": true
+      }
+    ],
+    "WOODHILL": [
+      {
+        "range": "00",
+        "route": "24",
+        "needs_verification": true
+      }
+    ],
+    "YARBOROUGH": [
+      {
+        "range": "02",
+        "route": "31",
+        "needs_verification": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Route Lookup" />
+  <title>Route Lookup</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #141b29;
+      --panel-2: #1c263a;
+      --text: #f3f6fb;
+      --muted: #9aa7bd;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --border: #28344d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: max(14px, env(safe-area-inset-top)) 14px max(32px, env(safe-area-inset-bottom));
+    }
+    .app { max-width: 720px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    h1 { font-size: 1.25rem; margin: 0; letter-spacing: -0.01em; }
+    .sub { color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+      align-items: center;
+    }
+    select, button, input[type="search"], a.btn {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      text-decoration: none;
+    }
+    select { padding: 10px 12px; font-weight: 600; }
+    button, a.btn { padding: 10px 12px; cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.ghost, a.btn.ghost { background: var(--panel-2); }
+    button.small, a.btn.small { padding: 6px 10px; font-size: 0.8rem; border-radius: 9px; }
+    .toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      padding: 8px 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .search-wrap { position: relative; margin-bottom: 10px; }
+    input[type="search"] {
+      width: 100%;
+      padding: 14px 72px 14px 14px;
+      font-size: 1.05rem;
+    }
+    .clear-btn {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+    }
+    .status {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .card-col { flex-direction: column; align-items: stretch; }
+    .card-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .route-badge {
+      font-size: 1.35rem;
+      font-weight: 800;
+      padding: 8px 14px;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      color: #93c5fd;
+      min-width: 84px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .route-badge.guess, .route-badge.unverified {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+    }
+    .street { font-weight: 700; font-size: 1.02rem; }
+    .meta { color: var(--muted); font-size: 0.85rem; margin-top: 3px; }
+    .pill {
+      display: inline-block;
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      margin-left: 6px;
+      vertical-align: middle;
+      background: var(--panel-2);
+      color: var(--muted);
+    }
+    .pill.warn { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .pill.fb { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 22px 16px;
+      background: var(--panel);
+      border: 1px dashed var(--border);
+      border-radius: 14px;
+      margin-bottom: 10px;
+    }
+    .section-label { font-size: 0.82rem; color: var(--muted); margin: 12px 0 6px; font-weight: 600; }
+    .hidden-input { display: none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Distribution Route Lookup</h1>
+        <div class="sub" id="subtitle">Offline Multi-ZIP + OCR + Guess</div>
+      </div>
+      <button class="ghost small" id="resetBtn">Reset Data</button>
+    </header>
+
+    <div class="toolbar">
+      <label class="toggle">
+        <span>Default ZIP</span>
+        <select id="zipSelect"></select>
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="fallbackToggle" checked />
+        <span>Fallback ZIPs</span>
+      </label>
+      <button class="primary" id="scanBtn">Scan Envelope</button>
+      <button class="ghost" id="mergeBtn">Merge ZIPs</button>
+      <button class="ghost" id="importBtn">Import JSON</button>
+      <button class="ghost" id="exportBtn">Export JSON</button>
+      <input type="file" id="cameraInput" class="hidden-input" accept="image/*" capture="environment" />
+      <input type="file" id="mergeInput" class="hidden-input" accept="application/json,.json" multiple />
+      <input type="file" id="fileInput" class="hidden-input" accept="application/json,.json" />
+    </div>
+
+    <div class="toolbar" id="sessionBar">
+      <label class="toggle">
+        <input type="checkbox" id="replaceSessionToggle" checked />
+        <span>Replace active session</span>
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="autoExportToggle" />
+        <span>Auto-download backups</span>
+      </label>
+      <button class="ghost small" id="manageZipsBtn">Manage ZIPs</button>
+    </div>
+
+    <div id="zipManager" class="card card-col" style="display:none;"></div>
+    <div id="ocrCandidates" class="toolbar" style="margin-bottom:8px;"></div>
+
+    <div class="search-wrap">
+      <input
+        type="search"
+        id="queryInput"
+        placeholder="e.g. 582 Ave Alham, valencia, 2050 abryan 94061"
+        autocomplete="off"
+        autocapitalize="characters"
+        enterkeyhint="search"
+      />
+      <button class="clear-btn ghost small" id="clearBtn">Clear</button>
+    </div>
+
+    <div class="status">
+      <span id="statusText">Ready</span>
+      <span id="countText"></span>
+    </div>
+
+    <div id="results"></div>
+  </div>
+
+  <script type="module">
+    const STORAGE_KEY = "hmb_rwc_route_data_v1";
+    const PREFS_KEY = "hmb_rwc_route_prefs_v1";
+    const OVERRIDES_KEY = "hmb_rwc_route_overrides_v1";
+    const SESSION_ZIPS_KEY = "hmb_rwc_session_zips_v1";
+
+    const EMBEDDED_DATA = {
+      metadata: { title: "Simplified Manual Distribution", default_zip: "94019" },
+      zips: {
+        "94019": {
+          city: "Half Moon Bay",
+          as_of_date: "2023-01-12",
+          streets: {
+            "1ST AVE": [{ range: "02", route: "R001" }, { range: "04", route: "R002" }],
+            "AVE ALHAM": [{ range: "451-580", route: "R001" }, { range: "582", route: "R777" }, { range: "09", route: "R001" }],
+            "VALENCIA": [{ range: "02-08", route: "R001" }, { range: "00-02", route: "R001" }]
+          }
+        },
+        "94061": {
+          city: "Redwood City",
+          as_of_date: "2026-06-09",
+          streets: {
+            "ABRYAN": [{ range: "00", route: "38", needs_verification: true }, { range: "2000-2099", route: "38", needs_verification: true }],
+            "ADAMS": [{ range: "06-09", route: "1", needs_verification: true }, { range: "10-11", route: "27", needs_verification: true }],
+            "YARBOROUGH": [{ range: "02", route: "31", needs_verification: true }]
+          }
+        }
+      }
+    };
+
+    const CITY_TO_ZIP = { "HALF MOON BAY": "94019", "HMB": "94019", "REDWOOD CITY": "94061", "RWC": "94061" };
+    const SUFFIX_MAP = { AVENUE: "AVE", BOULEVARD: "BLVD", COURT: "CT", DRIVE: "DR", LANE: "LN", PLACE: "PL", ROAD: "RD", STREET: "ST" };
+
+    function escapeHtml(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+    function normalizeText(s) {
+      return String(s || "").toUpperCase().replace(/[.,]/g, " ").replace(/\s+/g, " ").trim();
+    }
+    function normalizeStreet(s) {
+      return normalizeText(s).split(" ").filter(Boolean).map((t) => SUFFIX_MAP[t] || t).join(" ");
+    }
+    function parseQuery(raw, defaultZip) {
+      let cleaned = normalizeText(raw);
+      let detectedZip = null;
+      const zipMatch = cleaned.match(/\b(\d{5})\b/);
+      if (zipMatch) {
+        detectedZip = zipMatch[1];
+        cleaned = cleaned.replace(/\b\d{5}\b/g, " ");
+      }
+      if (!detectedZip) {
+        for (const [alias, z] of Object.entries(CITY_TO_ZIP)) {
+          if (new RegExp(`\\b${alias}\\b`).test(cleaned)) { detectedZip = z; break; }
+        }
+      }
+      cleaned = cleaned.split(/\b(?:HALF MOON BAY|HMB|REDWOOD CITY|RWC|CA)\b/)[0].replace(/\s+/g, " ").trim();
+      const numMatch = cleaned.match(/^(\d+)\s+(.*)$/);
+      return {
+        zip: detectedZip || defaultZip,
+        houseNum: numMatch ? parseInt(numMatch[1], 10) : null,
+        streetQuery: normalizeStreet(numMatch ? numMatch[2] : cleaned)
+      };
+    }
+    function parseBounds(rangeStr) {
+      const c = String(rangeStr || "").replace(/\([^)]*\)/g, "").trim();
+      if (!c || c === "00") return null;
+      if (c.includes("-")) {
+        const [a, b] = c.split("-", 2);
+        if (/^\d+$/.test(a) && /^\d+$/.test(b)) return [parseInt(a, 10), parseInt(b, 10)];
+      } else if (/^\d+$/.test(c)) {
+        const n = parseInt(c, 10);
+        return [n, n];
+      }
+      return null;
+    }
+    function findCandidates(streets, streetQuery) {
+      if (!streetQuery) return [];
+      const exact = [], partial = [];
+      for (const [key, entries] of Object.entries(streets || {})) {
+        const nk = normalizeStreet(key);
+        if (nk === streetQuery) exact.push([key, entries, "exact"]);
+        else if (nk.startsWith(streetQuery) || streetQuery.startsWith(nk)) partial.push([key, entries, "prefix"]);
+        else if (nk.includes(streetQuery) || streetQuery.includes(nk)) partial.push([key, entries, "partial"]);
+      }
+      return exact.length ? exact : partial;
+    }
+    function lookupInZip(zipData, houseNum, streetQuery) {
+      const candidates = findCandidates(zipData.streets, streetQuery);
+      const out = [];
+      for (const [key, entries, matchType] of candidates) {
+        if (houseNum === null) {
+          for (const e of entries) out.push({ street: key, entry: e, matchType });
+          continue;
+        }
+        const rangeHits = [];
+        for (const e of entries) {
+          const b = parseBounds(e.range);
+          if (b && b[0] <= houseNum && houseNum <= b[1]) rangeHits.push({ street: key, entry: e, matchType: `${matchType}+range` });
+        }
+        if (rangeHits.length) out.push(...rangeHits);
+        else for (const e of entries) out.push({ street: key, entry: e, matchType: `${matchType} (range skipped)` });
+      }
+      return out;
+    }
+    function loadOverrides() {
+      try { return JSON.parse(localStorage.getItem(OVERRIDES_KEY) || "{}"); } catch (_) { return {}; }
+    }
+    function saveOverride(zip, street, route) {
+      const map = loadOverrides();
+      map[`${zip}:${normalizeStreet(street)}`] = route;
+      localStorage.setItem(OVERRIDES_KEY, JSON.stringify(map));
+    }
+    function ocrVariants(s) {
+      const base = normalizeStreet(s);
+      const swapped = base.replace(/RN/g, "M").replace(/0/g, "O").replace(/1/g, "I").replace(/5/g, "S").replace(/8/g, "B");
+      return base === swapped ? [base] : [base, swapped];
+    }
+    function similarity(a, b) {
+      if (!a || !b) return 0;
+      const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+      for (let j = 1; j <= b.length; j++) dp[0][j] = j;
+      for (let i = 1; i <= a.length; i++) {
+        for (let j = 1; j <= b.length; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        }
+      }
+      return 1 - dp[a.length][b.length] / Math.max(a.length, b.length);
+    }
+    function guessBestRoutes(zipCode, houseNum, streetQuery, limit = 3) {
+      const zData = data.zips?.[zipCode];
+      if (!zData?.streets || !streetQuery) return [];
+      const overrides = loadOverrides();
+      const variants = ocrVariants(streetQuery);
+      const guesses = [];
+      for (const [street, entries] of Object.entries(zData.streets)) {
+        const nk = normalizeStreet(street);
+        const score = Math.max(...variants.map((v) => similarity(v, nk)));
+        if (score < 0.45) continue;
+        const overrideRoute = overrides[`${zipCode}:${nk}`];
+        for (const entry of entries) {
+          const bounds = parseBounds(entry.range);
+          let penalty = 0;
+          if (houseNum !== null && bounds) {
+            if (houseNum < bounds[0]) penalty = (bounds[0] - houseNum) * 0.001;
+            else if (houseNum > bounds[1]) penalty = (houseNum - bounds[1]) * 0.001;
+          }
+          guesses.push({
+            street,
+            entry: overrideRoute ? { ...entry, route: overrideRoute, notes: "learned override" } : entry,
+            confidence: Math.max(0.1, Math.min(0.99, score - penalty)),
+            reason: overrideRoute ? "learned override" : `fuzzy ${(score * 100).toFixed(0)}%`
+          });
+        }
+      }
+      return guesses.sort((a, b) => b.confidence - a.confidence).slice(0, limit);
+    }
+    function mapLinksHtml(query, zipCode) {
+      const fullQ = encodeURIComponent(`${query} ${zipCode} CA`);
+      return `
+        <div class="toolbar" style="margin-top:8px;justify-content:center;">
+          <a class="btn ghost small" href="https://maps.apple.com/?q=${fullQ}" target="_blank" rel="noopener">Apple Maps</a>
+          <a class="btn ghost small" href="comgooglemaps://?q=${fullQ}">Google Maps</a>
+        </div>
+      `;
+    }
+    function loadData() {
+      try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) return JSON.parse(raw); } catch (_) {}
+      return structuredClone(EMBEDDED_DATA);
+    }
+    function saveData(d) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(d));
+    }
+    function downloadJson(filename, payload) {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    let data = loadData();
+    const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
+    let activeZip = prefs.defaultZip || data.metadata?.default_zip || Object.keys(data.zips)[0] || "94019";
+
+    const zipSelect = document.getElementById("zipSelect");
+    const fallbackToggle = document.getElementById("fallbackToggle");
+    const replaceSessionToggle = document.getElementById("replaceSessionToggle");
+    const autoExportToggle = document.getElementById("autoExportToggle");
+    const zipManagerEl = document.getElementById("zipManager");
+    const queryInput = document.getElementById("queryInput");
+    const resultsEl = document.getElementById("results");
+    const statusText = document.getElementById("statusText");
+    const countText = document.getElementById("countText");
+    const candidatesEl = document.getElementById("ocrCandidates");
+
+    function getSessionZipList() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(SESSION_ZIPS_KEY) || "null");
+        if (Array.isArray(saved) && saved.length) return saved;
+      } catch (_) {}
+      return Object.keys(data.zips || {});
+    }
+    function setSessionZipList(zipCodes) {
+      localStorage.setItem(SESSION_ZIPS_KEY, JSON.stringify([...new Set(zipCodes)]));
+    }
+    function populateZips() {
+      const allCodes = Object.keys(data.zips || {});
+      const sessionCodes = getSessionZipList().filter((z) => z in (data.zips || {}));
+      const zipCodes = sessionCodes.length ? sessionCodes : allCodes;
+      zipSelect.innerHTML = "";
+      for (const z of zipCodes) {
+        const opt = document.createElement("option");
+        opt.value = z;
+        const city = data.zips[z]?.city ? ` (${data.zips[z].city})` : "";
+        opt.textContent = `${z}${city}`;
+        zipSelect.appendChild(opt);
+      }
+      if (!zipCodes.includes(activeZip) && zipCodes.length) activeZip = zipCodes[0];
+      zipSelect.value = activeZip;
+    }
+    function applySessionFilter(activeCodes, { pruneStorage = false } = {}) {
+      const allZips = data.zips || {};
+      const allowed = new Set(activeCodes.filter((z) => z in allZips));
+      if (!allowed.size) return;
+      if (pruneStorage) {
+        const pruned = {};
+        for (const z of allowed) pruned[z] = allZips[z];
+        data.zips = pruned;
+        saveData(data);
+      }
+      setSessionZipList([...allowed]);
+      if (!allowed.has(activeZip)) activeZip = [...allowed][0];
+      populateZips();
+      render();
+    }
+    function renderZipManager() {
+      const allCodes = Object.keys(data.zips || {}).sort();
+      const activeSet = new Set(getSessionZipList());
+      if (!allCodes.length) {
+        zipManagerEl.innerHTML = `<div class="meta">No ZIPs loaded yet.</div>`;
+        return;
+      }
+      zipManagerEl.innerHTML = `
+        <div class="card-row">
+          <div class="street">Session ZIPs (${activeSet.size}/${allCodes.length} active)</div>
+          <div class="toolbar" style="margin:0;">
+            <button class="ghost small" id="selectCurrentZipBtn">Only ${escapeHtml(activeZip)}</button>
+            <button class="ghost small" id="pruneInactiveBtn">Unload Unchecked</button>
+          </div>
+        </div>
+        <div class="toolbar" style="margin:8px 0 0;">
+          ${allCodes.map((z) => {
+            const city = data.zips[z]?.city ? ` ${data.zips[z].city}` : "";
+            const checked = activeSet.has(z) ? "checked" : "";
+            return `<label class="toggle"><input type="checkbox" class="zip-pick" value="${escapeHtml(z)}" ${checked} /><span>${escapeHtml(z)}${escapeHtml(city)}</span></label>`;
+          }).join("")}
+        </div>
+      `;
+      zipManagerEl.querySelectorAll(".zip-pick").forEach((cb) => {
+        cb.addEventListener("change", () => {
+          const picked = [...zipManagerEl.querySelectorAll(".zip-pick:checked")].map((el) => el.value);
+          if (!picked.length) { cb.checked = true; return; }
+          applySessionFilter(picked, { pruneStorage: false });
+          renderZipManager();
+        });
+      });
+      document.getElementById("selectCurrentZipBtn")?.addEventListener("click", () => {
+        applySessionFilter([activeZip], { pruneStorage: true });
+        renderZipManager();
+      });
+      document.getElementById("pruneInactiveBtn")?.addEventListener("click", () => {
+        const picked = [...zipManagerEl.querySelectorAll(".zip-pick:checked")].map((el) => el.value);
+        applySessionFilter(picked, { pruneStorage: true });
+        renderZipManager();
+      });
+    }
+
+    function render() {
+      const q = queryInput.value.trim();
+      const zips = data.zips || {};
+      const activeCity = zips[activeZip]?.city || "";
+      document.getElementById("subtitle").textContent = `Default: ${activeZip}${activeCity ? ` (${activeCity})` : ""} · Offline`;
+      if (!q) {
+        const streetCount = Object.keys(zips[activeZip]?.streets || {}).length;
+        statusText.textContent = `Active ZIP ${activeZip} (${streetCount} streets loaded)`;
+        countText.textContent = "";
+        resultsEl.innerHTML = `<div class="empty">Type a full or partial address, or tap <b>Scan Envelope</b>.</div>`;
+        return;
+      }
+      const { zip: targetZip, houseNum, streetQuery } = parseQuery(q, activeZip);
+      let matches = [], matchedZip = targetZip, usedFallback = false;
+      if (zips[targetZip]) matches = lookupInZip(zips[targetZip], houseNum, streetQuery);
+      if (!matches.length && fallbackToggle.checked) {
+        for (const [z, zData] of Object.entries(zips)) {
+          if (z === targetZip) continue;
+          const alt = lookupInZip(zData, houseNum, streetQuery);
+          if (alt.length) { matches = alt; matchedZip = z; usedFallback = true; break; }
+        }
+      }
+      const city = zips[matchedZip]?.city || "";
+      statusText.textContent = `ZIP ${matchedZip}${city ? ` (${city})` : ""}${houseNum !== null ? ` · #${houseNum}` : ""}`;
+      countText.textContent = `${matches.length} match${matches.length === 1 ? "" : "es"}`;
+      if (matches.length) {
+        resultsEl.innerHTML = matches.map(({ street, entry, matchType }) => {
+          const route = entry.route || "UNVERIFIED";
+          const unv = !entry.route || entry.needs_verification;
+          return `<div class="card"><div><div class="street">${escapeHtml(street)}<span class="pill">${escapeHtml(matchType)}</span>${usedFallback ? `<span class="pill fb">fallback ${escapeHtml(matchedZip)}</span>` : ""}${entry.needs_verification ? `<span class="pill warn">verify</span>` : ""}</div><div class="meta">Range: ${escapeHtml(entry.range || "N/A")}${entry.notes ? ` · ${escapeHtml(entry.notes)}` : ""}</div></div><div class="route-badge ${unv ? "unverified" : ""}">${escapeHtml(route)}</div></div>`;
+        }).join("");
+        return;
+      }
+      const guesses = guessBestRoutes(targetZip, houseNum, streetQuery, 3);
+      let html = `<div class="empty">No exact match for "<b>${escapeHtml(q)}</b>" in ZIP ${escapeHtml(targetZip)}.${mapLinksHtml(q, targetZip)}</div>`;
+      if (guesses.length) {
+        html += `<div class="section-label">Best Route Guesses (verify before sorting)</div>`;
+        html += guesses.map((g, idx) => `<div class="card card-col"><div class="card-row"><div><div class="street">${escapeHtml(g.street)}<span class="pill warn">${escapeHtml(g.reason)}</span></div><div class="meta">Range: ${escapeHtml(g.entry.range || "N/A")} · Confidence ${(g.confidence * 100).toFixed(0)}%</div></div><div class="route-badge guess">${escapeHtml(g.entry.route || "UNVERIFIED")}</div></div><div class="toolbar" style="margin:8px 0 0;"><button class="ghost small save-override-btn" data-guess-idx="${idx}">Save as Override</button></div></div>`).join("");
+      }
+      resultsEl.innerHTML = html;
+      resultsEl.querySelectorAll(".save-override-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const g = guesses[Number(btn.dataset.guessIdx)];
+          if (!g?.entry?.route) return;
+          saveOverride(targetZip, streetQuery || g.street, g.entry.route);
+          statusText.textContent = `Saved override: ${g.street} -> ${g.entry.route}`;
+          render();
+        });
+      });
+    }
+
+    async function downscaleImage(file, maxWidth = 1400) {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, maxWidth / bitmap.width);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return new Promise((resolve) => canvas.toBlob((b) => resolve(b || file), "image/jpeg", 0.85));
+    }
+    function scoreLine(line) {
+      let score = 0;
+      if (/\b\d{5}\b/.test(line)) score += 4;
+      if (/^\d+\s+/.test(line)) score += 3;
+      if (/\b(AVE|ST|RD|CT|LN|DR|BLVD|PL|WAY|CIR)\b/i.test(line)) score += 2;
+      return score;
+    }
+
+    let ocrWorker = null;
+    const cameraInput = document.getElementById("cameraInput");
+    document.getElementById("scanBtn").addEventListener("click", () => cameraInput.click());
+    cameraInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      statusText.textContent = "Preparing image & reading envelope...";
+      candidatesEl.innerHTML = "";
+      try {
+        const { createWorker } = await import("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js");
+        if (!ocrWorker) ocrWorker = await createWorker("eng");
+        const scaled = await downscaleImage(file);
+        const { data: { text } } = await ocrWorker.recognize(scaled);
+        const lines = text.split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter((l) => l.length >= 4);
+        const ranked = lines.sort((a, b) => scoreLine(b) - scoreLine(a)).slice(0, 4);
+        if (ranked.length) {
+          queryInput.value = ranked[0];
+          render();
+          candidatesEl.innerHTML = ranked.map((line, i) => `<button type="button" class="ghost small ocr-chip" data-i="${i}">${escapeHtml(line)}</button>`).join("");
+          candidatesEl.querySelectorAll(".ocr-chip").forEach((btn) => {
+            btn.addEventListener("click", () => { queryInput.value = ranked[Number(btn.dataset.i)]; render(); });
+          });
+        }
+        statusText.textContent = "OCR complete (tap a line chip to adjust)";
+      } catch (err) {
+        statusText.textContent = `OCR failed: ${err.message || err}`;
+      } finally {
+        cameraInput.value = "";
+      }
+    });
+
+    const mergeInput = document.getElementById("mergeInput");
+    document.getElementById("mergeBtn").addEventListener("click", () => mergeInput.click());
+    mergeInput.addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      const replaceSession = replaceSessionToggle.checked;
+      const zips = replaceSession ? {} : { ...(data.zips || {}) };
+      const manifestZips = replaceSession ? {} : { ...(data.zip_manifest?.zips || {}) };
+      const mergedCodes = [];
+      for (const file of files) {
+        if (file.name.toLowerCase() === "manifest.json") continue;
+        const fallbackCode = file.name.replace(/\.json$/i, "").trim();
+        const parsed = JSON.parse(await file.text());
+        if (parsed && parsed.zips && typeof parsed.zips === "object") {
+          for (const [z, zPayload] of Object.entries(parsed.zips)) {
+            zips[z] = zPayload;
+            manifestZips[z] = { city: zPayload.city || "", as_of_date: zPayload.as_of_date || "", file: `./routes/${z}.json` };
+            mergedCodes.push(z);
+          }
+        } else if (parsed && parsed.streets) {
+          const z = String(parsed.zip || fallbackCode);
+          zips[z] = parsed;
+          manifestZips[z] = { city: parsed.city || "", as_of_date: parsed.as_of_date || "", file: `./routes/${z}.json` };
+          mergedCodes.push(z);
+        }
+      }
+      if (!mergedCodes.length) { alert("No valid ZIP JSON files found in selection."); mergeInput.value = ""; return; }
+      const defaultZip = zips[activeZip] ? activeZip : mergedCodes[0];
+      data = { metadata: { ...(data.metadata || {}), title: data.metadata?.title || "Simplified Manual Distribution", default_zip: defaultZip }, zips, zip_manifest: { default_zip: defaultZip, zips: manifestZips } };
+      saveData(data);
+      setSessionZipList(mergedCodes);
+      activeZip = defaultZip;
+      populateZips();
+      render();
+      if (zipManagerEl.style.display !== "none") renderZipManager();
+      if (autoExportToggle.checked) downloadJson(`routes_session_${mergedCodes.join("_")}.json`, { metadata: data.metadata, zips: data.zips });
+      statusText.textContent = `Loaded ${mergedCodes.length} selected ZIP(s) into session`;
+      mergeInput.value = "";
+    });
+
+    document.getElementById("manageZipsBtn").addEventListener("click", () => {
+      const show = zipManagerEl.style.display === "none";
+      zipManagerEl.style.display = show ? "flex" : "none";
+      if (show) renderZipManager();
+    });
+    zipSelect.addEventListener("change", () => {
+      activeZip = zipSelect.value;
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ defaultZip: activeZip }));
+      render();
+    });
+    queryInput.addEventListener("input", render);
+    fallbackToggle.addEventListener("change", render);
+    document.getElementById("clearBtn").addEventListener("click", () => { queryInput.value = ""; queryInput.focus(); candidatesEl.innerHTML = ""; render(); });
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(OVERRIDES_KEY);
+      localStorage.removeItem(SESSION_ZIPS_KEY);
+      data = structuredClone(EMBEDDED_DATA);
+      populateZips();
+      render();
+      if (zipManagerEl.style.display !== "none") renderZipManager();
+    });
+    document.getElementById("exportBtn").addEventListener("click", () => downloadJson("routes_multi.json", { metadata: data.metadata, zips: data.zips }));
+    const fileInput = document.getElementById("fileInput");
+    document.getElementById("importBtn").addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const parsed = JSON.parse(await file.text());
+      if (parsed && parsed.zips) data = parsed;
+      else if (parsed && parsed.streets) {
+        const z = String(parsed.metadata?.zip || parsed.zip || activeZip);
+        data = { metadata: { default_zip: z }, zips: { [z]: parsed } };
+      } else { alert("Unrecognized JSON format."); return; }
+      saveData(data);
+      setSessionZipList(Object.keys(data.zips || {}));
+      activeZip = data.metadata?.default_zip || Object.keys(data.zips)[0];
+      populateZips();
+      render();
+    });
+
+    populateZips();
+    render();
+  </script>
+</body>
+</html>
