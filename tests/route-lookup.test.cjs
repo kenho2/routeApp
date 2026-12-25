@@ -7,6 +7,7 @@ const vm = require("node:vm");
 const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "route_lookup.html"), "utf8");
 const lookupCode = html.slice(html.indexOf("    const CITY_TO_ZIP"), html.indexOf("    function loadOverrides()"));
+const overrideCode = html.slice(html.indexOf("    function loadOverrides()"), html.indexOf("    function ocrVariants(s)"));
 const loadCode = html.slice(html.indexOf("    async function loadDefaultData()"), html.indexOf("    function saveData(d)"));
 const ocrCode = html.slice(html.indexOf("    function scoreLine(line)"), html.indexOf("    let ocrWorker = null"));
 const tables = Object.fromEntries(["94019", "94061"].map((zip) => [
@@ -14,7 +15,7 @@ const tables = Object.fromEntries(["94019", "94061"].map((zip) => [
   JSON.parse(fs.readFileSync(path.join(root, "routes", `${zip}.json`), "utf8"))
 ]));
 
-const lookup = vm.runInNewContext(`${lookupCode}\n({ parseBounds, parseQuery, lookupInZip })`);
+const lookup = vm.runInNewContext(`${lookupCode}\n({ parseBounds, parseQuery, lookupInZip, findNearbyRoutes })`);
 const getOcrCandidates = vm.runInNewContext(`${ocrCode}\ngetOcrCandidates`);
 
 function routesFor(address) {
@@ -56,6 +57,69 @@ test("lookup uses route table bounds and does not return out-of-range routes", (
   ]) {
     assert.deepEqual(Array.from(routesFor(address)), expected, address);
   }
+});
+
+test("nearby suggestions use the nearest ranges on both sides of the exact street", () => {
+  const nearby = lookup.findNearbyRoutes(tables["94019"], 581, "AVE ALHAM");
+  assert.deepEqual(Array.from(nearby, ({ entry, side, distance }) => [entry.route, side, distance]), [
+    ["R001", "lower", 1], ["R777", "higher", 1]
+  ]);
+  assert.deepEqual(Array.from(lookup.findNearbyRoutes(tables["94019"], 581, "AVE ALH")), []);
+  assert.deepEqual(Array.from(lookup.findNearbyRoutes(tables["94019"], null, "AVE ALHAM")), []);
+  assert.deepEqual(Array.from(lookup.findNearbyRoutes(tables["94061"], 581, "AVE ALHAM")), []);
+});
+
+test("nearby suggestions preserve ties and ignore ranges without routes", () => {
+  const data = { streets: { TEST: [
+    { range: "100-199", route: "A" },
+    { range: "100-199", route: "B" },
+    { range: "201-299", route: null },
+    { range: "300-399", route: "C" }
+  ] } };
+  const nearby = lookup.findNearbyRoutes(data, 200, "TEST");
+  assert.deepEqual(Array.from(nearby, ({ entry, distance }) => [entry.route, distance]), [
+    ["A", 1], ["B", 1], ["C", 100]
+  ]);
+});
+
+test("manual decisions persist only for the selected address and can be changed or removed", () => {
+  const values = new Map([["overrides", JSON.stringify({ "94019:AVE ALHAM": "old" })]]);
+  const storage = {
+    getItem: (key) => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value)
+  };
+  const createOverrides = () => vm.runInNewContext(
+    `const OVERRIDES_KEY = "overrides"; ${lookupCode} ${overrideCode}
+     ({ getOverride, saveOverride, removeOverride })`,
+    { localStorage: storage }
+  );
+  const first = createOverrides();
+  first.saveOverride("94019", 581, "AVE ALHAM", "R001");
+  const second = createOverrides();
+  assert.equal(second.getOverride("94019", 581, "AVENUE ALHAM"), "R001");
+  assert.equal(second.getOverride("94019", 582, "AVE ALHAM"), null);
+  assert.equal(second.getOverride("94061", 581, "AVE ALHAM"), null);
+  assert.equal(second.getOverride("94019", 581, "AVE BALBOA"), null);
+  second.saveOverride("94019", 581, "AVE ALHAM", "R777");
+  assert.equal(first.getOverride("94019", 581, "AVE ALHAM"), "R777");
+  second.removeOverride("94019", 581, "AVE ALHAM");
+  assert.equal(first.getOverride("94019", 581, "AVE ALHAM"), null);
+  assert.equal(JSON.parse(values.get("overrides"))["94019:AVE ALHAM"], "old");
+});
+
+test("manual decisions report invalid or unwritable storage", () => {
+  const storage = {
+    getItem: () => "{invalid",
+    setItem: () => { throw new Error("storage full"); }
+  };
+  const overrides = vm.runInNewContext(
+    `const OVERRIDES_KEY = "overrides"; ${lookupCode} ${overrideCode}
+     ({ getOverride, saveOverride })`,
+    { localStorage: storage }
+  );
+  assert.throws(() => overrides.getOverride("94019", 581, "AVE ALHAM"), /JSON/);
+  storage.getItem = () => null;
+  assert.throws(() => overrides.saveOverride("94019", 581, "AVE ALHAM", "R001"), /storage full/);
 });
 
 function createLoader({ saved = null, fetch } = {}) {

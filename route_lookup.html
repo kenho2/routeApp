@@ -45,7 +45,7 @@
       margin-bottom: 10px;
       align-items: center;
     }
-    select, button, input[type="search"], a.btn {
+    select, button, input[type="search"], input[type="text"], a.btn {
       font: inherit;
       color: var(--text);
       background: var(--panel);
@@ -75,6 +75,7 @@
       padding: 14px 72px 14px 14px;
       font-size: 1.05rem;
     }
+    input[type="text"] { padding: 10px 12px; min-width: 0; }
     .clear-btn {
       position: absolute;
       right: 8px;
@@ -288,12 +289,48 @@
       }
       return out;
     }
-    function loadOverrides() {
-      try { return JSON.parse(localStorage.getItem(OVERRIDES_KEY) || "{}"); } catch (_) { return {}; }
+    function findNearbyRoutes(zipData, houseNum, streetQuery) {
+      if (!zipData || houseNum === null) return [];
+      const closest = { lower: [], higher: [] };
+      for (const [street, entries, matchType] of findCandidates(zipData.streets, streetQuery)) {
+        if (matchType !== "exact") continue;
+        for (const entry of entries) {
+          const bounds = parseBounds(entry.range);
+          if (!bounds || !entry.route) continue;
+          const side = houseNum > bounds[1] ? "lower" : houseNum < bounds[0] ? "higher" : null;
+          if (!side) continue;
+          const distance = side === "lower" ? houseNum - bounds[1] : bounds[0] - houseNum;
+          if (!closest[side].length || distance < closest[side][0].distance) {
+            closest[side] = [{ street, entry, side, distance }];
+          } else if (distance === closest[side][0].distance) {
+            closest[side].push({ street, entry, side, distance });
+          }
+        }
+      }
+      return [...closest.lower, ...closest.higher].sort((a, b) => a.distance - b.distance);
     }
-    function saveOverride(zip, street, route) {
+    function loadOverrides() {
+      const map = JSON.parse(localStorage.getItem(OVERRIDES_KEY) || "{}");
+      if (!map || typeof map !== "object" || Array.isArray(map)) throw new Error("Saved decisions are invalid");
+      return map;
+    }
+    function addressOverrideKey(zip, houseNum, street) {
+      return `address:${JSON.stringify([zip, houseNum, normalizeStreet(street)])}`;
+    }
+    function getOverride(zip, houseNum, street) {
+      const route = loadOverrides()[addressOverrideKey(zip, houseNum, street)];
+      if (route === undefined) return null;
+      if (typeof route !== "string" || !route.trim()) throw new Error("Saved decision is invalid");
+      return route;
+    }
+    function saveOverride(zip, houseNum, street, route) {
       const map = loadOverrides();
-      map[`${zip}:${normalizeStreet(street)}`] = route;
+      map[addressOverrideKey(zip, houseNum, street)] = route;
+      localStorage.setItem(OVERRIDES_KEY, JSON.stringify(map));
+    }
+    function removeOverride(zip, houseNum, street) {
+      const map = loadOverrides();
+      delete map[addressOverrideKey(zip, houseNum, street)];
       localStorage.setItem(OVERRIDES_KEY, JSON.stringify(map));
     }
     function ocrVariants(s) {
@@ -316,14 +353,12 @@
     function guessBestRoutes(zipCode, houseNum, streetQuery, limit = 3) {
       const zData = data.zips?.[zipCode];
       if (!zData?.streets || !streetQuery) return [];
-      const overrides = loadOverrides();
       const variants = ocrVariants(streetQuery);
       const guesses = [];
       for (const [street, entries] of Object.entries(zData.streets)) {
         const nk = normalizeStreet(street);
         const score = Math.max(...variants.map((v) => similarity(v, nk)));
         if (score < 0.45) continue;
-        const overrideRoute = overrides[`${zipCode}:${nk}`];
         for (const entry of entries) {
           const bounds = parseBounds(entry.range);
           let penalty = 0;
@@ -333,9 +368,9 @@
           }
           guesses.push({
             street,
-            entry: overrideRoute ? { ...entry, route: overrideRoute, notes: "learned override" } : entry,
+            entry,
             confidence: Math.max(0.1, Math.min(0.99, score - penalty)),
-            reason: overrideRoute ? "learned override" : `fuzzy ${(score * 100).toFixed(0)}%`
+            reason: `fuzzy ${(score * 100).toFixed(0)}%`
           });
         }
       }
@@ -504,9 +539,16 @@
         return;
       }
       const { zip: targetZip, houseNum, streetQuery } = parseQuery(q, activeZip);
+      const canSave = /^\d{5}$/.test(targetZip) && houseNum !== null && !!streetQuery;
+      let savedRoute = null;
+      if (canSave) {
+        try { savedRoute = getOverride(targetZip, houseNum, streetQuery); }
+        catch (err) { showDataError(`Unable to read saved decisions: ${err.message || err}`); }
+      }
       let matches = [], matchedZip = targetZip, usedFallback = false;
-      if (zips[targetZip]) matches = lookupInZip(zips[targetZip], houseNum, streetQuery);
-      if (!matches.length && fallbackToggle.checked) {
+      if (!savedRoute && zips[targetZip]) matches = lookupInZip(zips[targetZip], houseNum, streetQuery);
+      const targetHasMatches = matches.length > 0;
+      if (!savedRoute && !matches.length && fallbackToggle.checked) {
         for (const [z, zData] of Object.entries(zips)) {
           if (z === targetZip) continue;
           const alt = lookupInZip(zData, houseNum, streetQuery);
@@ -515,31 +557,61 @@
       }
       const city = zips[matchedZip]?.city || "";
       statusText.textContent = `ZIP ${matchedZip}${city ? ` (${city})` : ""}${houseNum !== null ? ` · #${houseNum}` : ""}`;
-      countText.textContent = `${matches.length} match${matches.length === 1 ? "" : "es"}`;
-      if (matches.length) {
-        resultsEl.innerHTML = matches.map(({ street, entry, matchType }) => {
+      countText.textContent = savedRoute ? "Saved decision" : `${matches.length} match${matches.length === 1 ? "" : "es"}`;
+      let html = "";
+      if (savedRoute) {
+        html += `<div class="card"><div><div class="street">${escapeHtml(`${houseNum} ${streetQuery}`)}<span class="pill warn">manual decision</span></div><div class="meta">ZIP ${escapeHtml(targetZip)} · saved on this browser</div></div><div class="route-badge unverified">${escapeHtml(savedRoute)}</div></div>`;
+      } else if (matches.length) {
+        html += matches.map(({ street, entry, matchType }) => {
           const route = entry.route || "UNVERIFIED";
           const unv = !entry.route || entry.needs_verification || !matchType.startsWith("exact");
           return `<div class="card"><div><div class="street">${escapeHtml(street)}<span class="pill">${escapeHtml(matchType)}</span>${usedFallback ? `<span class="pill fb">fallback ${escapeHtml(matchedZip)}</span>` : ""}${unv ? `<span class="pill warn">verify</span>` : ""}</div><div class="meta">Range: ${escapeHtml(entry.range || "N/A")}${entry.notes ? ` · ${escapeHtml(entry.notes)}` : ""}</div></div><div class="route-badge ${unv ? "unverified" : ""}">${escapeHtml(route)}</div></div>`;
         }).join("");
-        return;
+      } else {
+        html += `<div class="empty">No exact match for "<b>${escapeHtml(q)}</b>" in ZIP ${escapeHtml(targetZip)}.${mapLinksHtml(q, targetZip)}</div>`;
       }
-      const streetCandidates = zips[targetZip] ? findCandidates(zips[targetZip].streets, streetQuery) : [];
-      const guesses = streetCandidates.length ? [] : guessBestRoutes(targetZip, houseNum, streetQuery, 3);
-      let html = `<div class="empty">No exact match for "<b>${escapeHtml(q)}</b>" in ZIP ${escapeHtml(targetZip)}.${mapLinksHtml(q, targetZip)}</div>`;
-      if (guesses.length) {
-        html += `<div class="section-label">Best Route Guesses (verify before sorting)</div>`;
-        html += guesses.map((g, idx) => `<div class="card card-col"><div class="card-row"><div><div class="street">${escapeHtml(g.street)}<span class="pill warn">${escapeHtml(g.reason)}</span></div><div class="meta">Range: ${escapeHtml(g.entry.range || "N/A")} · Confidence ${(g.confidence * 100).toFixed(0)}%</div></div><div class="route-badge guess">${escapeHtml(g.entry.route || "UNVERIFIED")}</div></div><div class="toolbar" style="margin:8px 0 0;"><button class="ghost small save-override-btn" data-guess-idx="${idx}">Save as Override</button></div></div>`).join("");
+      if (!savedRoute && !targetHasMatches) {
+        const nearby = findNearbyRoutes(zips[targetZip], houseNum, streetQuery);
+        if (nearby.length) {
+          html += `<div class="section-label">Nearest ranges on this street — unverified; check before sorting</div>`;
+          html += nearby.map(({ street, entry, side, distance }) => `<div class="card card-col"><div class="card-row"><div><div class="street">${escapeHtml(street)}<span class="pill warn">unverified suggestion</span></div><div class="meta">Range: ${escapeHtml(entry.range)} · ${distance} house number${distance === 1 ? "" : "s"} ${side}</div></div><div class="route-badge guess">${escapeHtml(entry.route)}</div></div>${canSave ? `<div><button type="button" class="ghost small use-route-btn" data-route="${escapeHtml(entry.route)}">Use route</button></div>` : ""}</div>`).join("");
+        }
+        const streetCandidates = zips[targetZip] ? findCandidates(zips[targetZip].streets, streetQuery) : [];
+        const guesses = !matches.length && !streetCandidates.length ? guessBestRoutes(targetZip, houseNum, streetQuery, 3) : [];
+        if (guesses.length) {
+          html += `<div class="section-label">Similar street suggestions — unverified; check before sorting</div>`;
+          html += guesses.map((g) => `<div class="card card-col"><div class="card-row"><div><div class="street">${escapeHtml(g.street)}<span class="pill warn">${escapeHtml(g.reason)}</span></div><div class="meta">Range: ${escapeHtml(g.entry.range || "N/A")}</div></div><div class="route-badge guess">${escapeHtml(g.entry.route || "UNVERIFIED")}</div></div>${canSave && g.entry.route ? `<div><button type="button" class="ghost small use-route-btn" data-route="${escapeHtml(g.entry.route)}">Use route</button></div>` : ""}</div>`).join("");
+        }
+      }
+      if (canSave) {
+        html += `<div class="card card-col"><div class="street">Manual decision for ${escapeHtml(`${houseNum} ${streetQuery} ${targetZip}`)}</div><div class="meta">Saved only in this browser. Reset Data deletes saved decisions.</div><form id="manualOverrideForm" class="toolbar" style="margin:0;"><label for="manualRoute">Route</label><input id="manualRoute" type="text" maxlength="64" autocomplete="off" required value="${escapeHtml(savedRoute || "")}" /><button class="primary" type="submit">Save decision</button>${savedRoute ? `<button class="ghost" type="button" id="removeOverrideBtn">Remove decision</button>` : ""}</form></div>`;
       }
       resultsEl.innerHTML = html;
-      resultsEl.querySelectorAll(".save-override-btn").forEach((btn) => {
+      resultsEl.querySelectorAll(".use-route-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const g = guesses[Number(btn.dataset.guessIdx)];
-          if (!g?.entry?.route) return;
-          saveOverride(targetZip, streetQuery || g.street, g.entry.route);
-          statusText.textContent = `Saved override: ${g.street} -> ${g.entry.route}`;
-          render();
+          const input = document.getElementById("manualRoute");
+          input.value = btn.dataset.route;
+          input.focus();
         });
+      });
+      document.getElementById("manualOverrideForm")?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const route = document.getElementById("manualRoute").value.trim();
+        if (!route) { alert("Enter a route before saving."); return; }
+        try {
+          saveOverride(targetZip, houseNum, streetQuery, route);
+          render();
+        } catch (err) {
+          alert(`Unable to save decision: ${err.message || err}`);
+        }
+      });
+      document.getElementById("removeOverrideBtn")?.addEventListener("click", () => {
+        try {
+          removeOverride(targetZip, houseNum, streetQuery);
+          render();
+        } catch (err) {
+          alert(`Unable to remove decision: ${err.message || err}`);
+        }
       });
     }
 
