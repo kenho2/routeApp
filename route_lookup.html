@@ -201,10 +201,11 @@
     </div>
 
     <div class="status">
-      <span id="statusText">Ready</span>
+      <span id="statusText">Loading route data...</span>
       <span id="countText"></span>
     </div>
 
+    <div id="dataError" class="empty" role="alert" hidden></div>
     <div id="results"></div>
   </div>
 
@@ -214,29 +215,8 @@
     const OVERRIDES_KEY = "hmb_rwc_route_overrides_v1";
     const SESSION_ZIPS_KEY = "hmb_rwc_session_zips_v1";
 
-    const EMBEDDED_DATA = {
-      metadata: { title: "Simplified Manual Distribution", default_zip: "94019" },
-      zips: {
-        "94019": {
-          city: "Half Moon Bay",
-          as_of_date: "2023-01-12",
-          streets: {
-            "1ST AVE": [{ range: "02", route: "R001" }, { range: "04", route: "R002" }],
-            "AVE ALHAM": [{ range: "451-580", route: "R001" }, { range: "582", route: "R777" }, { range: "09", route: "R001" }],
-            "VALENCIA": [{ range: "02-08", route: "R001" }, { range: "00-02", route: "R001" }]
-          }
-        },
-        "94061": {
-          city: "Redwood City",
-          as_of_date: "2026-06-09",
-          streets: {
-            "ABRYAN": [{ range: "00", route: "38", needs_verification: true }, { range: "2000-2099", route: "38", needs_verification: true }],
-            "ADAMS": [{ range: "06-09", route: "1", needs_verification: true }, { range: "10-11", route: "27", needs_verification: true }],
-            "YARBOROUGH": [{ range: "02", route: "31", needs_verification: true }]
-          }
-        }
-      }
-    };
+    const DEFAULT_ZIPS = ["94019", "94061"];
+    const DEFAULT_METADATA = { title: "Simplified Manual Distribution", default_zip: "94019" };
 
     const CITY_TO_ZIP = { "HALF MOON BAY": "94019", "HMB": "94019", "REDWOOD CITY": "94061", "RWC": "94061" };
     const SUFFIX_MAP = { AVENUE: "AVE", BOULEVARD: "BLVD", COURT: "CT", DRIVE: "DR", LANE: "LN", PLACE: "PL", ROAD: "RD", STREET: "ST" };
@@ -273,15 +253,14 @@
     }
     function parseBounds(rangeStr) {
       const c = String(rangeStr || "").replace(/\([^)]*\)/g, "").trim();
-      if (!c || c === "00") return null;
-      if (c.includes("-")) {
-        const [a, b] = c.split("-", 2);
-        if (/^\d+$/.test(a) && /^\d+$/.test(b)) return [parseInt(a, 10), parseInt(b, 10)];
-      } else if (/^\d+$/.test(c)) {
-        const n = parseInt(c, 10);
-        return [n, n];
-      }
-      return null;
+      const match = c.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+      if (!match) return null;
+      const [, start, end] = match;
+      // Two-digit bounds identify hundred blocks; mixed-length bounds are literal.
+      const blockRange = start.length === 2 && (!end || end.length === 2);
+      const lower = Number(start) * (blockRange ? 100 : 1);
+      const upper = Number(end || start) * (blockRange ? 100 : 1) + (blockRange ? 99 : 0);
+      return lower <= upper ? [lower, upper] : null;
     }
     function findCandidates(streets, streetQuery) {
       if (!streetQuery) return [];
@@ -302,13 +281,10 @@
           for (const e of entries) out.push({ street: key, entry: e, matchType });
           continue;
         }
-        const rangeHits = [];
         for (const e of entries) {
           const b = parseBounds(e.range);
-          if (b && b[0] <= houseNum && houseNum <= b[1]) rangeHits.push({ street: key, entry: e, matchType: `${matchType}+range` });
+          if (b && b[0] <= houseNum && houseNum <= b[1]) out.push({ street: key, entry: e, matchType: `${matchType}+range` });
         }
-        if (rangeHits.length) out.push(...rangeHits);
-        else for (const e of entries) out.push({ street: key, entry: e, matchType: `${matchType} (range skipped)` });
       }
       return out;
     }
@@ -374,9 +350,28 @@
         </div>
       `;
     }
-    function loadData() {
-      try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) return JSON.parse(raw); } catch (_) {}
-      return structuredClone(EMBEDDED_DATA);
+    async function loadDefaultData() {
+      const tables = await Promise.all(DEFAULT_ZIPS.map(async (zip) => {
+        const response = await fetch(`./routes/${zip}.json`);
+        if (!response.ok) throw new Error(`Could not load ZIP ${zip} (HTTP ${response.status})`);
+        const table = await response.json();
+        if (table.zip !== zip || !table.streets || typeof table.streets !== "object" || Array.isArray(table.streets)) {
+          throw new Error(`Invalid route table for ZIP ${zip}`);
+        }
+        return [zip, table];
+      }));
+      return { metadata: { ...DEFAULT_METADATA }, zips: Object.fromEntries(tables) };
+    }
+    async function loadData() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (!saved || !saved.zips || typeof saved.zips !== "object" || Array.isArray(saved.zips)) {
+          throw new Error("Saved route data is invalid");
+        }
+        return saved;
+      }
+      return loadDefaultData();
     }
     function saveData(d) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(d));
@@ -391,7 +386,9 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    let data = loadData();
+    let data = { metadata: { ...DEFAULT_METADATA }, zips: {} };
+    let loadError = null;
+    try { data = await loadData(); } catch (err) { loadError = err; }
     const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
     let activeZip = prefs.defaultZip || data.metadata?.default_zip || Object.keys(data.zips)[0] || "94019";
 
@@ -405,6 +402,12 @@
     const statusText = document.getElementById("statusText");
     const countText = document.getElementById("countText");
     const candidatesEl = document.getElementById("ocrCandidates");
+    const dataErrorEl = document.getElementById("dataError");
+
+    function showDataError(message) {
+      dataErrorEl.textContent = message;
+      dataErrorEl.hidden = !message;
+    }
 
     function getSessionZipList() {
       try {
@@ -492,7 +495,7 @@
       const q = queryInput.value.trim();
       const zips = data.zips || {};
       const activeCity = zips[activeZip]?.city || "";
-      document.getElementById("subtitle").textContent = `Default: ${activeZip}${activeCity ? ` (${activeCity})` : ""} · Offline`;
+      document.getElementById("subtitle").textContent = `Default: ${activeZip}${activeCity ? ` (${activeCity})` : ""}`;
       if (!q) {
         const streetCount = Object.keys(zips[activeZip]?.streets || {}).length;
         statusText.textContent = `Active ZIP ${activeZip} (${streetCount} streets loaded)`;
@@ -516,12 +519,13 @@
       if (matches.length) {
         resultsEl.innerHTML = matches.map(({ street, entry, matchType }) => {
           const route = entry.route || "UNVERIFIED";
-          const unv = !entry.route || entry.needs_verification;
-          return `<div class="card"><div><div class="street">${escapeHtml(street)}<span class="pill">${escapeHtml(matchType)}</span>${usedFallback ? `<span class="pill fb">fallback ${escapeHtml(matchedZip)}</span>` : ""}${entry.needs_verification ? `<span class="pill warn">verify</span>` : ""}</div><div class="meta">Range: ${escapeHtml(entry.range || "N/A")}${entry.notes ? ` · ${escapeHtml(entry.notes)}` : ""}</div></div><div class="route-badge ${unv ? "unverified" : ""}">${escapeHtml(route)}</div></div>`;
+          const unv = !entry.route || entry.needs_verification || !matchType.startsWith("exact");
+          return `<div class="card"><div><div class="street">${escapeHtml(street)}<span class="pill">${escapeHtml(matchType)}</span>${usedFallback ? `<span class="pill fb">fallback ${escapeHtml(matchedZip)}</span>` : ""}${unv ? `<span class="pill warn">verify</span>` : ""}</div><div class="meta">Range: ${escapeHtml(entry.range || "N/A")}${entry.notes ? ` · ${escapeHtml(entry.notes)}` : ""}</div></div><div class="route-badge ${unv ? "unverified" : ""}">${escapeHtml(route)}</div></div>`;
         }).join("");
         return;
       }
-      const guesses = guessBestRoutes(targetZip, houseNum, streetQuery, 3);
+      const streetCandidates = zips[targetZip] ? findCandidates(zips[targetZip].streets, streetQuery) : [];
+      const guesses = streetCandidates.length ? [] : guessBestRoutes(targetZip, houseNum, streetQuery, 3);
       let html = `<div class="empty">No exact match for "<b>${escapeHtml(q)}</b>" in ZIP ${escapeHtml(targetZip)}.${mapLinksHtml(q, targetZip)}</div>`;
       if (guesses.length) {
         html += `<div class="section-label">Best Route Guesses (verify before sorting)</div>`;
@@ -617,6 +621,7 @@
       const defaultZip = zips[activeZip] ? activeZip : mergedCodes[0];
       data = { metadata: { ...(data.metadata || {}), title: data.metadata?.title || "Simplified Manual Distribution", default_zip: defaultZip }, zips, zip_manifest: { default_zip: defaultZip, zips: manifestZips } };
       saveData(data);
+      showDataError("");
       setSessionZipList(mergedCodes);
       activeZip = defaultZip;
       populateZips();
@@ -640,14 +645,20 @@
     queryInput.addEventListener("input", render);
     fallbackToggle.addEventListener("change", render);
     document.getElementById("clearBtn").addEventListener("click", () => { queryInput.value = ""; queryInput.focus(); candidatesEl.innerHTML = ""; render(); });
-    document.getElementById("resetBtn").addEventListener("click", () => {
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(OVERRIDES_KEY);
-      localStorage.removeItem(SESSION_ZIPS_KEY);
-      data = structuredClone(EMBEDDED_DATA);
-      populateZips();
-      render();
-      if (zipManagerEl.style.display !== "none") renderZipManager();
+    document.getElementById("resetBtn").addEventListener("click", async () => {
+      try {
+        const defaults = await loadDefaultData();
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(OVERRIDES_KEY);
+        localStorage.removeItem(SESSION_ZIPS_KEY);
+        data = defaults;
+        showDataError("");
+        populateZips();
+        render();
+        if (zipManagerEl.style.display !== "none") renderZipManager();
+      } catch (err) {
+        showDataError(`Unable to reset route data: ${err.message || err}`);
+      }
     });
     document.getElementById("exportBtn").addEventListener("click", () => downloadJson("routes_multi.json", { metadata: data.metadata, zips: data.zips }));
     const fileInput = document.getElementById("fileInput");
@@ -662,6 +673,7 @@
         data = { metadata: { default_zip: z }, zips: { [z]: parsed } };
       } else { alert("Unrecognized JSON format."); return; }
       saveData(data);
+      showDataError("");
       setSessionZipList(Object.keys(data.zips || {}));
       activeZip = data.metadata?.default_zip || Object.keys(data.zips)[0];
       populateZips();
@@ -670,6 +682,9 @@
 
     populateZips();
     render();
+    if (loadError) {
+      showDataError(`Unable to load route data: ${loadError.message || loadError}. Check the connection and reload, or import route data.`);
+    }
   </script>
 </body>
 </html>

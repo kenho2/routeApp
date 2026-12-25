@@ -1,0 +1,94 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const root = path.join(__dirname, "..");
+const html = fs.readFileSync(path.join(root, "route_lookup.html"), "utf8");
+const lookupCode = html.slice(html.indexOf("    const CITY_TO_ZIP"), html.indexOf("    function loadOverrides()"));
+const loadCode = html.slice(html.indexOf("    async function loadDefaultData()"), html.indexOf("    function saveData(d)"));
+const tables = Object.fromEntries(["94019", "94061"].map((zip) => [
+  zip,
+  JSON.parse(fs.readFileSync(path.join(root, "routes", `${zip}.json`), "utf8"))
+]));
+
+const lookup = vm.runInNewContext(`${lookupCode}\n({ parseBounds, parseQuery, lookupInZip })`);
+
+function routesFor(address) {
+  const query = lookup.parseQuery(address, "94019");
+  return lookup.lookupInZip(tables[query.zip], query.houseNum, query.streetQuery)
+    .map(({ entry }) => entry.route);
+}
+
+test("short ranges denote hundred blocks; full and mixed ranges are literal", () => {
+  for (const [range, expected] of [
+    ["00", [0, 99]], ["02", [200, 299]], ["06-09", [600, 999]],
+    ["10-11", [1000, 1199]], ["00-02", [0, 299]],
+    ["451-580", [451, 580]], ["582", [582, 582]], ["24-224 (B)", [24, 224]]
+  ]) {
+    assert.deepEqual(Array.from(lookup.parseBounds(range)), expected, range);
+  }
+  assert.equal(lookup.parseBounds("invalid"), null);
+  assert.equal(lookup.parseBounds("11-10"), null);
+});
+
+test("lookup uses route table bounds and does not return out-of-range routes", () => {
+  for (const [address, expected] of [
+    ["580 AVE ALHAM 94019", ["R001"]],
+    ["581 AVE ALHAM 94019", []],
+    ["582 AVE ALHAM 94019", ["R777"]],
+    ["600 ADAMS 94061", ["1"]],
+    ["999 ADAMS 94061", ["1"]],
+    ["1000 ADAMS 94061", ["27"]],
+    ["1199 ADAMS 94061", ["27"]],
+    ["1200 ADAMS 94061", []],
+    ["99 ALVERNO 94061", ["24"]],
+    ["100 ALVERNO 94061", []],
+    ["24 CABRILLO (S) 94019", ["R002"]],
+    ["224 CABRILLO (S) 94019", ["R002"]],
+    ["225 CABRILLO (S) 94019", []],
+    ["1300 ADDISON 94061", ["3"]],
+    ["1399 ADDISON 94061", ["3"]],
+    ["1400 ADDISON 94061", []]
+  ]) {
+    assert.deepEqual(Array.from(routesFor(address)), expected, address);
+  }
+});
+
+function createLoader({ saved = null, fetch } = {}) {
+  return vm.runInNewContext(
+    `const DEFAULT_ZIPS = ["94019", "94061"];
+     const DEFAULT_METADATA = { default_zip: "94019" };
+     const STORAGE_KEY = "routes";
+     ${loadCode}
+     ({ loadData, loadDefaultData })`,
+    { localStorage: { getItem: () => saved }, fetch }
+  );
+}
+
+test("default loading fetches both complete JSON tables", async () => {
+  const requested = [];
+  const loader = createLoader({
+    fetch: async (url) => {
+      requested.push(url);
+      const zip = url.match(/(\d{5})\.json$/)[1];
+      return { ok: true, json: async () => tables[zip] };
+    }
+  });
+  const data = await loader.loadData();
+  assert.deepEqual(requested.sort(), ["./routes/94019.json", "./routes/94061.json"]);
+  assert.equal(Object.keys(data.zips["94019"].streets).length, Object.keys(tables["94019"].streets).length);
+  assert.ok(data.zips["94061"].streets.ADDISON);
+});
+
+test("saved imports are preserved and table loading errors are reported", async () => {
+  const saved = JSON.stringify({ zips: { "12345": { streets: {} } } });
+  const stored = createLoader({ saved, fetch: () => { throw new Error("unexpected fetch"); } });
+  assert.ok((await stored.loadData()).zips["12345"]);
+
+  const missing = createLoader({ fetch: async () => ({ ok: false, status: 404 }) });
+  await assert.rejects(missing.loadData(), /Could not load ZIP .*HTTP 404/);
+  const invalid = createLoader({ fetch: async () => ({ ok: true, json: async () => ({}) }) });
+  await assert.rejects(invalid.loadData(), /Invalid route table/);
+});
