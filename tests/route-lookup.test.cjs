@@ -8,12 +8,14 @@ const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "route_lookup.html"), "utf8");
 const lookupCode = html.slice(html.indexOf("    const CITY_TO_ZIP"), html.indexOf("    function loadOverrides()"));
 const loadCode = html.slice(html.indexOf("    async function loadDefaultData()"), html.indexOf("    function saveData(d)"));
+const ocrCode = html.slice(html.indexOf("    function scoreLine(line)"), html.indexOf("    let ocrWorker = null"));
 const tables = Object.fromEntries(["94019", "94061"].map((zip) => [
   zip,
   JSON.parse(fs.readFileSync(path.join(root, "routes", `${zip}.json`), "utf8"))
 ]));
 
 const lookup = vm.runInNewContext(`${lookupCode}\n({ parseBounds, parseQuery, lookupInZip })`);
+const getOcrCandidates = vm.runInNewContext(`${ocrCode}\ngetOcrCandidates`);
 
 function routesFor(address) {
   const query = lookup.parseQuery(address, "94019");
@@ -91,4 +93,17 @@ test("saved imports are preserved and table loading errors are reported", async 
   await assert.rejects(missing.loadData(), /Could not load ZIP .*HTTP 404/);
   const invalid = createLoader({ fetch: async () => ({ ok: true, json: async () => ({}) }) });
   await assert.rejects(invalid.loadData(), /Invalid route table/);
+});
+
+test("OCR prioritizes a street address and includes its following ZIP line", () => {
+  const candidates = getOcrCandidates("JANE DOE\n1300 ADDISON\nREDWOOD CITY CA 94061\n");
+  assert.equal(candidates[0], "1300 ADDISON, REDWOOD CITY CA 94061");
+  const query = lookup.parseQuery(candidates[0], "94019");
+  assert.equal(query.zip, "94061");
+  assert.deepEqual(Array.from(lookup.lookupInZip(tables[query.zip], query.houseNum, query.streetQuery), ({ entry }) => entry.route), ["3"]);
+});
+
+test("OCR candidates preserve single-line addresses and handle no text", () => {
+  assert.equal(getOcrCandidates("582 AVE ALHAM 94019\nHALF MOON BAY")[0], "582 AVE ALHAM 94019");
+  assert.deepEqual(Array.from(getOcrCandidates(" \n ")), []);
 });
